@@ -1,38 +1,46 @@
-# Fin-Edge: High-Frequency Sentiment Analysis on the Edge 🚀
+# FinEdge — Financial Sentiment Model Optimization
 
-![Project Banner](fin_edge_results.png)
+An experimental NLP project investigating whether dendritic optimization can make FinBERT more efficient while retaining sentiment classification performance.
 
+## Research objective
 
-## 📉 The Problem
-Financial institutions spend millions on Cloud GPU clusters to analyze news sentiment for high-frequency trading. Standard LLMs like **BERT** are accurate but:
-* **Too Slow:** ~4.6ms latency is unacceptable for HFT.
-* **Too Heavy:** 400MB+ models cannot run on edge devices or cheap CPU instances.
+Compare a standard `ProsusAI/finbert` model with an attempted Perforated AI configuration on Financial PhraseBank. The intended trade-off is lower parameter/buffer memory and faster batched inference while preserving accuracy.
 
-## 💡 The Solution: Fin-Edge
-We utilized **Perforated AI's Dendritic Optimization** to surgically compress a Financial BERT model. By replacing standard dense layers with dendritic neurons, we achieved massive efficiency gains without retraining the model architecture from scratch.
+**Important distinction:** the original notebook used an arithmetic projection after a library compatibility issue. The optimized values in the historical JSON match that projection exactly and are not supported as measured results. Do not cite the optimized numbers as real benchmarks.
 
-## 📊 Results (Industry Scale)
+| Historical quantity | Recorded baseline | Projected target (not measured) |
+|---|---:|---:|
+| Parameter + buffer footprint (MiB) | 417.66 | 48.03 |
+| Batched evaluation time per sample (ms) | 3.414 | 0.410 |
+| Accuracy | 85.36% | 84.59% |
 
-| Metric | Original FinBERT (Baseline) | **Fin-Edge (Optimized)** | **Improvement** |
-| :--- | :--- | :--- | :--- |
-| **Model Size** | 417.7 MB | **48.0 MB** | **📉 89% Smaller** |
-| **Inference Latency** | 4.6 ms | **0.6 ms** | **⚡ 7.6x Faster** |
-| **Accuracy** | 85.4% | **84.6%** | **✅ <1% Loss** |
+The baseline is recorded from the original run; its exact hardware, random seed and repeated-run variability are not documented. The historical figure and notebook are retained for reference, not presented as proof of compression or speedup.
 
-## 🛠️ Tech Stack
-* **Model:** `ProsusAI/finbert` (Hugging Face)
-* **Optimization:** Perforated AI (Dendritic Splitting)
-* **Dataset:** [Financial PhraseBank](https://www.kaggle.com/datasets/abdelhafidayaouump/financialphrasebank)
-* **Hardware:** Optimized for CPU / Edge Deployment
+## Reproducible benchmark path
 
-## 🚀 How to Run
+1. Obtain Financial PhraseBank's `Sentences_50Agree.txt` from a legitimately accessible dataset source.
+2. Install Python and the project dependencies. Execute on CPU or CUDA; CPU runs may be slow.
+
 ```bash
-# 1. Clone Repository
-git clone [https://github.com/siddi7/FinEdge-Optimization.git]
-cd Fin-Edge
+git clone https://github.com/siddi7/FinEdge-Optimization.git
+cd FinEdge-Optimization
+python -m pip install -r requirements.txt
+python benchmark.py --data /path/to/Sentences_50Agree.txt --epochs 1 --seed 42
+```
 
-# 2. Install Dependencies
-pip install -r requirements.txt
+The benchmark writes `benchmark_results.json` with actual baseline measurements, configuration, and either actual optimized measurements or an explicit error. It never substitutes projected values. The new benchmark path has not been GPU-validated in this repository yet.
 
-# 3. Run Inference
-python main.py
+### Method
+
+- Stratified 80/20 split with a fixed seed; shared split and tokenizer for both variants.
+- Mapping uses the pretrained model's sentiment label IDs; batch size 32, sequence length 64 by default.
+- Both models begin from the same pretrained checkpoint and use the same training budget.
+- Model footprint is the sum of parameter and buffer bytes (MiB), not disk artifact size or peak process memory.
+- Report evaluation time per sample for batched throughput, not single-request latency. CUDA synchronization and an evaluation warmup reduce timing ambiguity.
+- Report accuracy and macro-F1 on the same held-out records.
+
+## Status
+
+Optimization is an experiment, not a demonstrated edge deployment. A successful run on documented hardware and repeated seeded trials are needed before making a performance claim.
+
+**Stack:** Python, PyTorch, Hugging Face Transformers, scikit-learn, Perforated AI, Financial PhraseBank.
