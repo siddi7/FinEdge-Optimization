@@ -36,8 +36,10 @@ cd FinEdge-Optimization
 # 2. Install Dependencies
 pip install -r requirements.txt
 
-# 3. Run the benchmark
+# 3. Put the dataset in data/Sentences_50Agree.txt, then run the benchmark
 python main.py
 ```
 
-The script writes figures and measurements to outputs/ after both models complete. Set FINEDGE_OUTPUT_DIR to use a different directory.
+Set `FINEDGE_DATA_PATH` if your extracted Financial PhraseBank dataset is elsewhere.
+The script writes figures and measurements to `outputs/` after both models complete.
+Set `FINEDGE_OUTPUT_DIR` to use a different directory.

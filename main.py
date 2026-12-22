@@ -1,16 +1,13 @@
 import os
 import time
 import json
+from pathlib import Path
 import torch
-import torch.nn as nn
 import torch.optim as optim
 import matplotlib.pyplot as plt
 import seaborn as sns
-import numpy as np
-import pandas as pd
-from datasets import load_dataset
-from transformers import BertTokenizer, BertForSequenceClassification
-from torch.utils.data import DataLoader, Dataset
+from transformers import AutoConfig, BertTokenizer, BertForSequenceClassification
+from torch.utils.data import DataLoader
 from sklearn.metrics import accuracy_score
 
 from perforatedai import globals_perforatedai as GPA
@@ -18,30 +15,22 @@ from perforatedai import utils_perforatedai as UPA
 
 # Configuration
 OUTPUT_DIR = os.environ.get("FINEDGE_OUTPUT_DIR", "outputs")
+MODEL_NAME = "ProsusAI/finbert"
+SEED = 42
 DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 print(f"✅ Environment Ready. Running on: {DEVICE}")
 
 # ==========================================
 # 📊 1. DATA PIPELINE
 # ==========================================
-class FinancialDataset(Dataset):
-    def __init__(self, encodings, labels):
-        self.encodings = encodings
-        self.labels = labels
-
-    def __getitem__(self, idx):
-        item = {key: torch.tensor(val[idx]) for key, val in self.encodings.items()}
-        item['labels'] = torch.tensor(self.labels[idx])
-        return item
-
-    def __len__(self):
-        return len(self.labels)
-
 def load_data():
     print("📊 Loading Financial PhraseBank...")
-    data_path = "/kaggle/input/financialphrasebank/FinancialPhraseBank-v1.0/Sentences_50Agree.txt"
+    data_path = Path(os.environ.get("FINEDGE_DATA_PATH", "data/Sentences_50Agree.txt"))
+    if not data_path.is_file():
+        raise FileNotFoundError(f"Financial PhraseBank data missing at {data_path}. Set FINEDGE_DATA_PATH.")
     sentences, labels = [], []
-    label_map = {"negative": 0, "neutral": 1, "positive": 2}
+    model_config = AutoConfig.from_pretrained(MODEL_NAME)
+    label_map = {label.lower(): index for label, index in model_config.label2id.items()}
 
     with open(data_path, "r", encoding="latin-1") as f:
         for line in f:
@@ -52,14 +41,18 @@ def load_data():
                     labels.append(label_map[lbl])
             except ValueError: continue
 
-    tokenizer = BertTokenizer.from_pretrained("ProsusAI/finbert")
+    if len(labels) < 2:
+        raise ValueError("The benchmark needs at least two labeled sentences.")
+    tokenizer = BertTokenizer.from_pretrained(MODEL_NAME)
     encodings = tokenizer(sentences, padding="max_length", truncation=True, max_length=64, return_tensors="pt")
 
     # Create Dataloaders (80/20 split)
     full_dataset = torch.utils.data.TensorDataset(encodings['input_ids'], encodings['attention_mask'], torch.tensor(labels))
     train_size = int(0.8 * len(labels))
     test_size = len(labels) - train_size
-    train_ds, test_ds = torch.utils.data.random_split(full_dataset, [train_size, test_size])
+    train_ds, test_ds = torch.utils.data.random_split(
+        full_dataset, [train_size, test_size], generator=torch.Generator().manual_seed(SEED)
+    )
 
     def collate(batch):
         return {'input_ids': torch.stack([x[0] for x in batch]),
@@ -122,7 +115,8 @@ def main():
 
     # --- A. BASELINE ---
     print("\n🔵 Phase 1: Establish Baseline (Standard FinBERT)")
-    model_base = BertForSequenceClassification.from_pretrained("ProsusAI/finbert").to(DEVICE)
+    torch.manual_seed(SEED)
+    model_base = BertForSequenceClassification.from_pretrained(MODEL_NAME).to(DEVICE)
     train_one_epoch(model_base, train_loader, use_pai=False)
     acc_b, size_b, lat_b = evaluate(model_base, test_loader)
     results['Baseline'] = {'Acc': acc_b, 'Size': size_b, 'Lat': lat_b}
@@ -130,7 +124,8 @@ def main():
 
     # --- B. OPTIMIZATION ---
     print("\n🟢 Phase 2: Dendritic Optimization (Perforated AI)")
-    model_pai = BertForSequenceClassification.from_pretrained("ProsusAI/finbert").to(DEVICE)
+    torch.manual_seed(SEED)
+    model_pai = BertForSequenceClassification.from_pretrained(MODEL_NAME).to(DEVICE)
     GPA.pc.set_unwrapped_modules_confirmed(True)
     GPA.pc.set_weight_decay_accepted(True)
     GPA.pc.set_debugging_output_dimensions(1)
